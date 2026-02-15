@@ -1,0 +1,119 @@
+open Formule_Syllogisme
+open Proposition.Formule
+(* open DiagVenn *)
+
+let a = Atome "a"
+let b = Atome "b"
+let c = Atome "c"
+let d = Atome "d"
+let p1 = PourTout (Imp (Ou (a, b), c))
+let p2 = PourTout (Imp (c, Ou (a, b)))
+let p3 = IlExiste a
+let p4 = IlExiste (Imp (a, Non b))
+
+let p5 =
+  let xor (a, b) = Ou (Et (a, Non b), Et (Non a, b)) in
+  PourTout (Imp (xor (a, b), c))
+
+let p6 = PourTout (Imp (Non c, a))
+let p7 = IlExiste (Et (Et (a, c), Non b))
+let c1 = IlExiste b
+let c2 = IlExiste c
+let c3 = IlExiste d
+
+(** test premisses conclusion : teste si chacun des diagrammes de la combinaison
+    de la liste prémisses est compatible avec au moins un des diagrammes de conclusion,
+    tout en traçant les calculs réalisés et les diagrammes calculés,
+    et en affichant tous les contre-exemples le cas échéant. *)
+(* Nécessite d'ouvrir DiagVenn si les types et fonctions ne sont pas dans le même fichier *)
+(* open DiagVenn  -- (Décommenter si nécessaire) *)
+
+(** Fonction utilitaire pour extraire la formule propositionnelle du corps du syllogisme *)
+let get_prop_formule (fs : formule_syllogisme) : Proposition.Formule.formule =
+  match fs with
+  | PourTout f' | IlExiste f' -> f'
+
+(** Fonction utilitaire pour convertir le quantificateur en chaîne *)
+let string_of_quantificateur (fs : formule_syllogisme) : string =
+  match fs with
+  | PourTout _ -> "∀x "
+  | IlExiste _ -> "∃x "
+
+(** Fonction pour afficher un diagramme avec un titre *)
+let print_diagramme (title : string) (d : DiagVenn.diagramme) : unit =
+  print_endline title;
+  print_string (DiagVenn.string_of_diag d);
+  print_endline ""
+
+(** Fonction pour afficher une liste de diagrammes avec un titre *)
+let print_diagramme_list (title : string) (dl : DiagVenn.diagramme list) : unit =
+  print_endline title;
+  List.iteri (fun i d ->
+    Printf.printf "Diagramme %d:\n" (i + 1);
+    print_string (DiagVenn.string_of_diag d);
+    print_endline ""
+  ) dl
+
+(** test premisses conclusion : teste si chacun des diagrammes de la combinaison
+    de la liste prémisses est compatible avec au moins un des diagrammes de conclusion,
+    tout en traçant les calculs réalisés et les diagrammes calculés,
+    et en affichant tous les contre-exemples le cas échéant. *)
+let test (ps : formule_syllogisme list) (c : formule_syllogisme) : unit =
+  
+  print_endline "Prémisses :";
+  List.iter (fun p ->
+    Printf.printf "%s%s\n" (string_of_quantificateur p) 
+      (Proposition.Formule.string_of_formule (get_prop_formule p))
+  ) ps;
+  
+  print_endline "\nConclusion :";
+  Printf.printf "%s%s\n" (string_of_quantificateur c) 
+    (Proposition.Formule.string_of_formule (get_prop_formule c));
+  
+  
+  (* --- 1. Calcul de l'Alphabet --- *)
+  let all_atomes = 
+    let all_prop_formules = List.map get_prop_formule (c :: ps) in
+    let all_atom_lists = List.map Proposition.Formule.atomes all_prop_formules in
+    List.fold_left Proposition.Formule.union_atomes [] all_atom_lists
+  in
+  
+  (* --- 2. Diagrammes de chaque Prémisse et de la Conclusion --- *)
+  
+  print_endline "\nDiagrammes de chaque prémisse :";
+  let liste_dps = 
+    List.map (fun p -> 
+      let d_list = DiagVenn.diag_from_formule all_atomes p in
+      print_diagramme_list (Printf.sprintf "Diagrammes de la prémisse %s" 
+                                           (Proposition.Formule.string_of_formule (get_prop_formule p))) d_list;
+      d_list
+    ) ps
+  in
+  
+  let dcs = DiagVenn.diag_from_formule all_atomes c in
+  print_diagramme_list "\nDiagrammes de la conclusion :" dcs;
+  
+  
+  (* --- 3. Combinaison des Prémisses --- *)
+  
+  let dps_initial = [DiagVenn.Diag.empty] in
+  let dps_final = 
+    List.fold_left (fun acc_dps next_dps ->
+      DiagVenn.conj_list_diag acc_dps next_dps
+    ) dps_initial liste_dps
+  in
+  
+  print_diagramme_list "\nDiagrammes de la combinaison :" dps_final;
+  
+  
+  (* --- 4. Affichage des Contre-exemples et Verdict Final --- *)
+  
+  let contre_exemples = DiagVenn.temoins_incompatibilite_premisses_conc ps c in
+  
+  if contre_exemples = [] then (
+    print_endline "\nConclusion : L'argument est VALIDE (aucune incompatibilité détectée)."
+  ) else (
+    print_endline "\nConclusion incompatible avec les diagrammes, contre-exemples :";
+    print_diagramme_list "" contre_exemples;
+  );
+  ();;
